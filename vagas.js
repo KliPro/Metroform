@@ -30,7 +30,7 @@ let todasAsVagasPagina = [];
 // ==========================================
 async function carregarVagasDoBanco() {
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/vagas');
+        const resposta = await fetch('https://metroform-backend.onrender.com/api/vagas');
         todasAsVagasPagina = await resposta.json();
 
         // Aplica o filtro inicial considerando a URL (se houver parâmetro ?busca=...)
@@ -164,7 +164,7 @@ async function candidatarVaga(idVaga) {
     }
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/candidaturas', {
+        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidaturas', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

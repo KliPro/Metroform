@@ -92,7 +92,7 @@ document.getElementById('form-cadastro-candidato').addEventListener('submit', as
     };
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/candidatos', {
+        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidatos', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(dadosCandidato)
@@ -125,7 +125,7 @@ document.getElementById('form-login-candidato').addEventListener('submit', async
     };
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/login', {
+        const resposta = await fetch('https://metroform-backend.onrender.com/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(dadosLogin)
@@ -199,7 +199,7 @@ if (formModalRecuperar) {
 
         try {
             // Envia solicitação de recuperação para a API do backend
-            const resposta = await fetch('https://metroform.onrender.com/api/recuperar-senha', {
+            const resposta = await fetch('https://metroform-backend.onrender.com/api/recuperar-senha', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, novaSenha })
@@ -287,7 +287,7 @@ async function carregarVagasNaHome() {
     if (!gridVagas) return;
 
     try {
-        const resposta = await fetch("https://metroform.onrender.com/api/vagas");
+        const resposta = await fetch("https://metroform-backend.onrender.com/api/vagas");
         if (resposta.ok) {
             const vagas = await resposta.json();
 
@@ -375,7 +375,7 @@ function abrirModalBancoTalentos() {
             const nomeCurriculo = candidatoLogado.curriculo_pdf || candidatoLogado.curriculoPdf || candidatoLogado.curriculo || 'curriculo_via_perfil.pdf';
             formData.append('curriculo_pdf_existente', nomeCurriculo);
 
-            const resposta = await fetch('https://metroform.onrender.com/api/banco-talentos', {
+            const resposta = await fetch('https://metroform-backend.onrender.com/api/banco-talentos', {
                 method: 'POST',
                 body: formData
             });
@@ -436,7 +436,7 @@ if (formBancoTalentos) {
         }
 
         try {
-            const resposta = await fetch('https://metroform.onrender.com/api/banco-talentos', {
+            const resposta = await fetch('https://metroform-backend.onrender.com/api/banco-talentos', {
                 method: 'POST',
                 body: formData
             });
@@ -494,7 +494,7 @@ async function candidatarVaga(idVaga) {
     }
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/candidaturas', {
+        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidaturas', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
