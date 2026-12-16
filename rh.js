@@ -1,25 +1,29 @@
-// Obtém a string JSON com os dados do candidato armazenados no localStorage do navegador
-const candidatoStr = localStorage.getItem('candidatoLogado');
-// Se existir dados, converte a string JSON de volta para objeto JavaScript; caso contrário, atribui null
-const candidato = candidatoStr ? JSON.parse(candidatoStr) : null;
+const API_URL = 'https://metroform-backend.onrender.com';
 
-// Verifica se o candidato NÃO está logado ou se falta o identificador único (id ou id_candidato)
-if (!candidato || (!candidato.id && !candidato.id_candidato)) {
-    // Alerta o utilizador que é obrigatório estar autenticado
+// ==========================================
+// VERIFICAÇÃO DE SESSÃO DO GESTOR RH
+// ==========================================
+const adminStr = localStorage.getItem('adminLogado') || localStorage.getItem('rhLogado');
+const adminLogado = adminStr ? JSON.parse(adminStr) : null;
+
+let candidaturaSelecionadaId = null;
+
+if (!adminLogado || !adminLogado.email) {
     alert('Você precisa estar logado para aceder a esta página.');
-    // Redireciona o utilizador não autenticado de volta para a página inicial
     window.location.href = 'index.html';
 } else {
-    // Armazena o ID real do candidato utilizando a propriedade disponível (id_candidato ou id)
-    const idCandidatoReal = candidato.id_candidato || candidato.id;
-
-    exibirDadosPerfil(candidato);
-    sincronizarPerfilComServidor(idCandidatoReal);
-
-    // Se o ID real do candidato estiver disponível, chama a função para carregar as candidaturas na base de dados MySQL
-    if (idCandidatoReal) {
-        carregarCandidaturas(idCandidatoReal);
+    const nomeGestorEl = document.querySelector('.rh-perfil-topo .nome-gestor');
+    if (nomeGestorEl) {
+        nomeGestorEl.textContent = adminLogado.nome || 'Gestor RH';
     }
+    carregarPainelRH();
+}
+
+function logoutGestor() {
+    localStorage.removeItem('adminLogado');
+    localStorage.removeItem('rhLogado');
+    localStorage.removeItem('candidatoLogado');
+    window.location.href = 'index.html';
 }
 
 function escaparHtml(valor) {
@@ -30,329 +34,325 @@ function escaparHtml(valor) {
         .replace(/"/g, '&quot;');
 }
 
-function arquivoSalvo(nome) {
-    const texto = String(nome || '').trim();
-    return Boolean(texto) && texto !== 'null' && texto !== 'undefined';
-}
-
 function urlUpload(nomeArquivo) {
-    return `https://metroform-backend.onrender.com/uploads/${encodeURIComponent(nomeArquivo)}`;
+    return `${API_URL}/uploads/${encodeURIComponent(nomeArquivo)}`;
 }
 
-function iniciaisDoNome(nome) {
-    const partes = String(nome || 'Utilizador').trim().split(/\s+/).filter(Boolean);
-    if (partes.length > 1) {
-        return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-    }
-    return (partes[0] || 'U').substring(0, 2).toUpperCase();
+// ==========================================
+// CARREGAMENTO GERAL DO PAINEL RH
+// ==========================================
+async function carregarPainelRH() {
+    await Promise.all([
+        carregarCandidaturasRH(),
+        carregarBancoTalentosRH(),
+        carregarVagasRH()
+    ]);
 }
 
-function exibirDadosPerfil(dados) {
-    document.getElementById('nome-exibir').textContent = dados.nome || 'Utilizador';
-    document.getElementById('email-exibir').textContent = dados.email || '-';
-    document.getElementById('telefone-exibir').textContent = dados.telefone || 'Não informado';
+async function carregarCandidaturasRH() {
+    const tbody = document.getElementById('tabela-candidatos-rh');
+    const contadorCandidatos = document.getElementById('contador-candidatos');
+    if (!tbody) return;
 
-    const resumoEl = document.getElementById('resumo-exibir');
-    if (resumoEl) {
-        resumoEl.textContent = dados.resumo
-            ? dados.resumo
-            : 'Adicione um resumo sobre a sua experiência profissional...';
+    try {
+        const resposta = await fetch(`${API_URL}/api/candidaturas`);
+        if (!resposta.ok) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Nenhuma candidatura encontrada.</td></tr>`;
+            if (contadorCandidatos) contadorCandidatos.textContent = '0';
+            return;
+        }
+
+        const candidaturas = await resposta.json();
+        if (contadorCandidatos) {
+            contadorCandidatos.textContent = String(candidaturas.length);
+        }
+
+        if (!Array.isArray(candidaturas) || candidaturas.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Nenhum candidato inscrito até ao momento.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = '';
+        candidaturas.forEach((item) => {
+            const idCand = item.id_candidatura || item.id;
+            const statusTexto = String(item.status_candidatura || 'Em Análise').trim();
+            const statusLower = statusTexto.toLowerCase();
+            let classeStatus = 'status-analise';
+            if (statusLower === 'aprovado') classeStatus = 'status-aprovado';
+            else if (statusLower === 'reprovado') classeStatus = 'status-reprovado';
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${escaparHtml(item.nome || item.nome_candidato || 'Candidato')}</td>
+                <td>${escaparHtml(item.titulo || item.titulo_vaga || '-')}</td>
+                <td>${escaparHtml(item.setor || '-')}</td>
+                <td><span class="status-badge ${classeStatus}">${escaparHtml(statusTexto)}</span></td>
+                <td>
+                    <button type="button" class="btn-acao-ver" onclick="abrirDetalhesCandidatura(${escaparHtml(idCand)})">
+                        Ver Perfil
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (erro) {
+        console.error('Erro ao carregar candidaturas no RH:', erro);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Erro ao carregar candidaturas.</td></tr>`;
     }
+}
 
-    const formacaoExibir = document.getElementById('formacao-exibir');
-    if (formacaoExibir) {
-        formacaoExibir.innerHTML = `<i class="fa-solid fa-graduation-cap"></i> ${escaparHtml(dados.formacao || 'Formação não informada')}`;
+async function abrirDetalhesCandidatura(idCandidatura) {
+    candidaturaSelecionadaId = idCandidatura;
+    try {
+        const resposta = await fetch(`${API_URL}/api/candidaturas`);
+        if (!resposta.ok) return;
+        const lista = await resposta.json();
+        const item = lista.find((c) => Number(c.id_candidatura || c.id) === Number(idCandidatura));
+        if (!item) return;
+
+        document.getElementById('modal-nome').textContent = item.nome || item.nome_candidato || '---';
+        document.getElementById('modal-email').textContent = item.email || '---';
+        document.getElementById('modal-telefone').textContent = item.telefone || 'Não informado';
+        document.getElementById('modal-cidade').textContent = item.cidade || 'Não informada';
+        document.getElementById('modal-formacao').textContent = item.formacao || 'Não informada';
+        document.getElementById('modal-vaga').textContent = item.titulo || item.titulo_vaga || '---';
+        document.getElementById('modal-setor').textContent = item.setor || '---';
+        document.getElementById('modal-resumo').textContent = item.resumo || 'Sem resumo profissional cadastrado.';
+
+        const pdfContainer = document.getElementById('modal-pdf-container');
+        if (pdfContainer) {
+            if (item.curriculo_pdf && item.curriculo_pdf !== 'null' && item.curriculo_pdf !== 'undefined') {
+                pdfContainer.innerHTML = `<a href="${escaparHtml(urlUpload(item.curriculo_pdf))}" target="_blank" rel="noopener">Abrir Currículo (PDF)</a>`;
+            } else {
+                pdfContainer.textContent = 'Nenhum PDF anexado.';
+            }
+        }
+
+        const modal = document.getElementById('modal-curriculo');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.remove('oculto');
+        }
+    } catch (erro) {
+        console.error('Erro ao abrir detalhes da candidatura:', erro);
     }
+}
 
-    const cidadeExibir = document.getElementById('cidade-exibir');
-    if (cidadeExibir) {
-        cidadeExibir.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${escaparHtml(dados.cidade || 'Endereço não informado')}`;
+function fecharModal() {
+    const modal = document.getElementById('modal-curriculo');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.add('oculto');
     }
+    candidaturaSelecionadaId = null;
+}
 
-    const avatarWrapper = document.getElementById('avatar-container-wrapper');
-    if (avatarWrapper) {
-        const desenharIniciais = () => {
-            avatarWrapper.innerHTML = `<div class="avatar-inicial-perfil">${escaparHtml(iniciaisDoNome(dados.nome))}</div>`;
+async function atualizarStatusCandidatura(novoStatus) {
+    if (!candidaturaSelecionadaId) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/api/candidaturas/${candidaturaSelecionadaId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status_candidatura: novoStatus })
+        });
+        const resultado = await resposta.json();
+
+        if (resposta.ok) {
+            alert(resultado.mensagem || `Candidatura marcada como ${novoStatus}.`);
+            fecharModal();
+            carregarCandidaturasRH();
+        } else {
+            alert(resultado.erro || 'Erro ao atualizar status da candidatura.');
+        }
+    } catch (erro) {
+        console.error('Erro ao atualizar status:', erro);
+        alert('Não foi possível conectar ao servidor.');
+    }
+}
+
+// ==========================================
+// BANCO GERAL DE TALENTOS (RH)
+// ==========================================
+async function carregarBancoTalentosRH() {
+    const tbody = document.getElementById('tabela-banco-talentos');
+    if (!tbody) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/api/banco-talentos`);
+        if (!resposta.ok) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Nenhum currículo no banco de talentos.</td></tr>`;
+            return;
+        }
+
+        const talentos = await resposta.json();
+        if (!Array.isArray(talentos) || talentos.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Nenhum currículo enviado até ao momento.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = '';
+        talentos.forEach((t) => {
+            const idTalento = t.id_talento || t.id;
+            const linkPdf = t.curriculo_pdf
+                ? `<a href="${escaparHtml(urlUpload(t.curriculo_pdf))}" target="_blank" rel="noopener">Ver PDF</a>`
+                : 'Não enviado';
+            const dataFormatada = t.data_envio ? new Date(t.data_envio).toLocaleDateString('pt-BR') : '-';
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${escaparHtml(t.nome)}</td>
+                <td>${escaparHtml(t.email)}</td>
+                <td>${escaparHtml(t.telefone || '-')}</td>
+                <td>${linkPdf}</td>
+                <td>${escaparHtml(dataFormatada)}</td>
+                <td>
+                    <button type="button" class="btn-excluir-vaga" onclick="excluirTalento(${escaparHtml(idTalento)})">
+                        Excluir
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (erro) {
+        console.error('Erro ao carregar banco de talentos:', erro);
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Erro ao carregar banco de talentos.</td></tr>`;
+    }
+}
+
+async function excluirTalento(idTalento) {
+    if (!confirm('Deseja realmente remover este currículo do banco de talentos?')) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/api/banco-talentos/${idTalento}`, {
+            method: 'DELETE'
+        });
+        if (resposta.ok) {
+            carregarBancoTalentosRH();
+        } else {
+            const dados = await resposta.json().catch(() => ({}));
+            alert(dados.erro || 'Erro ao excluir registo.');
+        }
+    } catch (erro) {
+        console.error('Erro ao excluir talento:', erro);
+        alert('Erro de conexão ao excluir registo.');
+    }
+}
+
+// ==========================================
+// GESTÃO DE VAGAS (RH)
+// ==========================================
+async function carregarVagasRH() {
+    const listaVagas = document.getElementById('lista-vagas-rh');
+    const contadorVagas = document.getElementById('contador-vagas');
+    if (!listaVagas) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/api/vagas`);
+        if (!resposta.ok) {
+            listaVagas.innerHTML = '<p>Não foi possível carregar as vagas.</p>';
+            if (contadorVagas) contadorVagas.textContent = '0';
+            return;
+        }
+
+        const vagas = await resposta.json();
+        if (contadorVagas) {
+            contadorVagas.textContent = String(vagas.length);
+        }
+
+        if (!Array.isArray(vagas) || vagas.length === 0) {
+            listaVagas.innerHTML = '<p style="color:#666;">Nenhuma vaga cadastrada no momento.</p>';
+            return;
+        }
+
+        listaVagas.innerHTML = '';
+        vagas.forEach((vaga) => {
+            const idVaga = vaga.id_vaga || vaga.id;
+            const item = document.createElement('div');
+            item.className = 'item-vaga-rh';
+            item.innerHTML = `
+                <div>
+                    <strong>${escaparHtml(vaga.titulo)}</strong> — ${escaparHtml(vaga.setor)} (${escaparHtml(vaga.localizacao || 'Guarulhos / SP')})
+                    <p style="margin:4px 0 0;font-size:13px;color:#555;">${escaparHtml(vaga.requisitos || '')}</p>
+                </div>
+                <button type="button" class="btn-excluir-vaga" onclick="excluirVaga(${escaparHtml(idVaga)})">
+                    Excluir Vaga
+                </button>
+            `;
+            listaVagas.appendChild(item);
+        });
+    } catch (erro) {
+        console.error('Erro ao carregar vagas no RH:', erro);
+        listaVagas.innerHTML = '<p>Erro ao carregar vagas.</p>';
+    }
+}
+
+function abrirModalVaga() {
+    const modal = document.getElementById('modal-nova-vaga');
+    if (modal) {
+        modal.style.display = 'flex';
+        modal.classList.remove('oculto');
+    }
+}
+
+function fecharModalVaga() {
+    const modal = document.getElementById('modal-nova-vaga');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.add('oculto');
+    }
+}
+
+const formCadastrarVaga = document.getElementById('form-cadastrar-vaga');
+if (formCadastrarVaga) {
+    formCadastrarVaga.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const novaVaga = {
+            titulo: document.getElementById('input-titulo-vaga').value.trim(),
+            setor: document.getElementById('input-setor-vaga').value.trim(),
+            localizacao: document.getElementById('input-local-vaga').value.trim(),
+            requisitos: document.getElementById('input-requisitos-vaga').value.trim()
         };
 
-        if (arquivoSalvo(dados.foto_perfil)) {
-            const src = urlUpload(dados.foto_perfil);
-            avatarWrapper.innerHTML = `<img src="${escaparHtml(src)}" alt="Foto de Perfil" class="foto-perfil">`;
-            const img = avatarWrapper.querySelector('img');
-            if (img) img.addEventListener('error', desenharIniciais);
-        } else {
-            desenharIniciais();
-        }
-    }
-
-    const statusCurriculo = document.getElementById('status-curriculo');
-    if (statusCurriculo) {
-        if (arquivoSalvo(dados.curriculo_pdf)) {
-            const href = urlUpload(dados.curriculo_pdf);
-            statusCurriculo.innerHTML = `
-                <div class="curriculo-box-info">
-                    <div>
-                        <p style="margin: 0; color: #0ca678; font-weight: bold; font-size: 14px;">
-                            <i class="fa-solid fa-check-circle"></i> Currículo enviado com sucesso
-                        </p>
-                        <small style="color: #666; font-size: 12px;">${escaparHtml(dados.curriculo_pdf)}</small>
-                    </div>
-                    <a href="${escaparHtml(href)}" target="_blank" rel="noopener" class="btn-ver-pdf-perfil">
-                        <i class="fa-solid fa-eye"></i> Ver PDF
-                    </a>
-                </div>
-            `;
-        } else {
-            statusCurriculo.innerHTML = `<p style="color: #666; font-size: 14px;">Nenhum currículo em PDF enviado. Edite o perfil para enviar o seu arquivo.</p>`;
-        }
-    }
-}
-
-async function sincronizarPerfilComServidor(idCandidato) {
-    try {
-        const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidatos/${idCandidato}`);
-        if (!resposta.ok) return;
-        const dados = await resposta.json();
-        Object.assign(candidato, dados, {
-            id: dados.id_candidato || candidato.id,
-            id_candidato: dados.id_candidato || candidato.id_candidato
-        });
-        localStorage.setItem('candidatoLogado', JSON.stringify(candidato));
-        exibirDadosPerfil(candidato);
-    } catch (erro) {
-        console.error('Erro ao sincronizar perfil:', erro);
-    }
-}
-
-// Função assíncrona para buscar e renderizar as candidaturas efetuadas pelo candidato
-async function carregarCandidaturas(idCandidato) {
-    // Procura pelo container da lista de candidaturas utilizando múltiplos IDs de compatibilidade possíveis
-    const containerLista = document.getElementById('grid-candidaturas') || document.getElementById('minhas-candidaturas');
-    if (!containerLista) return; // Se o container não existir na página, interrompe a execução
-
-    try {
-        // Realiza uma requisição GET assíncrona para buscar as candidaturas do candidato específico na API
-        const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidaturas/${idCandidato}`);
-        
-        // Se a resposta da API não for bem-sucedida
-        if (!resposta.ok) {
-            containerLista.innerHTML = '<p style="color: #666; font-size: 14px;">Ainda não se candidatou a nenhuma vaga.</p>';
-            return;
-        }
-
-        // Converte a resposta da API num array de objetos JSON contendo as candidaturas
-        const candidaturas = await resposta.json();
-
-        // Se o array de candidaturas estiver vazio
-        if (candidaturas.length === 0) {
-            containerLista.innerHTML = '<p style="color: #666; font-size: 14px;">Ainda não se candidatou a nenhuma vaga. Explore as oportunidades disponíveis!</p>';
-            return;
-        }
-
-        containerLista.innerHTML = ''; // Limpa o container antes de renderizar os itens
-        // Itera sobre cada candidatura obtida para construir os cartões visuais
-        candidaturas.forEach(item => {
-            const cardItem = document.createElement('div');
-            cardItem.className = 'item-candidatura'; // Adiciona a classe de estilo ao cartão
-
-            // Define o texto e a classe de cor do crachá conforme o status da candidatura
-            const statusTexto = String(item.status_candidatura || 'Em Análise').trim();
-            const statusNormalizado = statusTexto.toLowerCase();
-            let classeStatus = 'status-analise'; // Amarelo por padrão (Em Análise)
-
-            if (statusNormalizado === 'aprovado') {
-                classeStatus = 'status-aprovado'; // Verde
-            } else if (statusNormalizado === 'reprovado') {
-                classeStatus = 'status-reprovado'; // Vermelho
-            }
-
-            // Injeta o conteúdo HTML estruturado com título da vaga, setor, localização, status e data
-            cardItem.innerHTML = `
-                <div>
-                    <h4>${escaparHtml(item.titulo)}</h4>
-                    <span class="tag-setor">Setor: ${escaparHtml(item.setor)}</span>
-                    <p class="local-candidatura"><i class="fa-solid fa-location-dot" style="color: #7A0000;"></i> ${escaparHtml(item.localizacao || 'Guarulhos / SP')}</p>
-                </div>
-                <div style="text-align: right;">
-                    <span class="status-badge ${classeStatus}">${escaparHtml(statusTexto)}</span>
-                    <br><small class="data-candidatura">Data: ${item.data_candidatura ? new Date(item.data_candidatura).toLocaleDateString('pt-BR') : 'Recente'}</small>
-                </div>
-            `;
-            containerLista.appendChild(cardItem); // Adiciona o cartão gerado ao container principal na página
-        });
-
-    } catch (erro) {
-        console.error('Erro de conexão ao carregar candidaturas:', erro);
-        containerLista.innerHTML = '<p style="color: #666; font-size: 14px;">Ainda não possui candidaturas ativas registadas.</p>';
-    }
-}
-
-// Função global para terminar sessão do candidato (Logout)
-function logout() {
-    localStorage.removeItem('candidatoLogado'); // Remove os dados do candidato armazenados no navegador
-    window.location.href = 'index.html'; // Redireciona o utilizador de volta para a página inicial pública
-}
-
-// Função para abrir o modal de edição de perfil e preenchê-lo com os dados atuais
-function separarCidadeEstado(valor) {
-    const texto = String(valor || '').trim();
-    const partes = texto.match(/^(.*)\s-\s([A-Za-z]{2})$/);
-    if (partes) {
-        return { cidade: partes[1].trim(), estado: partes[2].toUpperCase() };
-    }
-    return { cidade: texto, estado: '' };
-}
-
-function atualizarContadorResumo(textarea) {
-    const max = Number(textarea.getAttribute('maxlength')) || 350;
-    const restantes = max - textarea.value.length;
-    const contadorEl = document.getElementById('contador-resumo');
-    if (!contadorEl) return;
-    contadorEl.textContent = `${restantes} caracteres restantes`;
-    contadorEl.style.color = restantes < 30 ? '#d32f2f' : '#666';
-}
-
-function abrirModalEdicao() {
-    const local = separarCidadeEstado(candidato.cidade);
-    // Preenche os campos do formulário de edição com os dados existentes no objeto candidato
-    document.getElementById('edit-nome').value = candidato.nome || '';
-    document.getElementById('edit-telefone').value = String(candidato.telefone || '').replace(/\D/g, '').slice(0, 11);
-    document.getElementById('edit-resumo').value = candidato.resumo || '';
-    document.getElementById('edit-formacao').value = candidato.formacao || '';
-    document.getElementById('edit-cidade').value = local.cidade;
-    document.getElementById('edit-estado').value = local.estado;
-    atualizarContadorResumo(document.getElementById('edit-resumo'));
-    
-    // Seleciona o elemento modal de edição no DOM
-    const modal = document.getElementById('modal-edicao');
-    if (modal) {
-        modal.style.display = 'flex'; // Exibe o modal alterando o display para flex
-        modal.classList.remove('oculto'); // Remove a classe que oculta o elemento
-    }
-}
-
-// Função para fechar o modal de edição de perfil
-function fecharModalEdicao() {
-    const modal = document.getElementById('modal-edicao');
-    if (modal) {
-        modal.style.display = 'none'; // Esconde o modal definindo o display como none
-        modal.classList.add('oculto'); // Adiciona a classe de ocultação
-    }
-}
-
-// Seleciona o formulário de edição de perfil na página
-const formEditarPerfil = document.getElementById('form-editar-perfil');
-if (formEditarPerfil) {
-    // Adiciona um ouvinte de evento para interceptar a submissão do formulário de edição
-    formEditarPerfil.addEventListener('submit', async function(e) {
-        e.preventDefault(); // Impede o recarregamento padrão da página
-
-        const telefone = document.getElementById('edit-telefone').value.trim();
-        const formacao = document.getElementById('edit-formacao').value.trim();
-        const cidade = document.getElementById('edit-cidade').value.trim();
-        const estado = document.getElementById('edit-estado').value.trim().toUpperCase();
-        const resumo = document.getElementById('edit-resumo').value.trim();
-
-        if (telefone && !/^\d+$/.test(telefone)) {
-            alert('O telefone deve conter apenas números.');
-            return;
-        }
-        if (telefone.length > 11) {
-            alert('O telefone deve ter no máximo 11 números.');
-            return;
-        }
-        if (formacao.length > 50) {
-            alert('A formação deve ter no máximo 50 caracteres.');
-            return;
-        }
-        if (cidade.length > 30) {
-            alert('A cidade deve ter no máximo 30 caracteres.');
-            return;
-        }
-        if (cidade || estado) {
-            if (!cidade) {
-                alert('Informe a cidade junto com a UF.');
-                return;
-            }
-            if (!/^[A-Za-z]{2}$/.test(estado)) {
-                alert('O estado deve ter exatamente 2 letras (UF).');
-                return;
-            }
-        }
-        if (resumo.length > 300) {
-            alert('O resumo deve ter no máximo 300 caracteres.');
-            return;
-        }
-
-        const fotoInput = document.getElementById('edit-foto');
-        const fotoArquivo = fotoInput && fotoInput.files[0] ? fotoInput.files[0] : null;
-        if (fotoArquivo) {
-            const extensao = (fotoArquivo.name.split('.').pop() || '').toLowerCase();
-            if (!['jpg', 'jpeg', 'png'].includes(extensao)) {
-                alert('A foto de perfil deve ser .jpg, .jpeg ou .png.');
-                return;
-            }
-            if (fotoArquivo.size > 2 * 1024 * 1024) {
-                alert('A foto de perfil deve ter no máximo 2MB.');
-                return;
-            }
-        }
-
-        // Cria uma instância de FormData para suportar o envio de dados textuais e ficheiros binários (fotos/PDFs)
-        const formData = new FormData();
-        formData.append('nome', document.getElementById('edit-nome').value.trim());
-        formData.append('telefone', telefone);
-        formData.append('resumo', resumo);
-        formData.append('formacao', formacao);
-        formData.append('cidade', cidade);
-        formData.append('estado', estado);
-        
-        if (fotoArquivo) {
-            formData.append('foto', fotoArquivo);
-        }
-
-        // Verifica se foi selecionado um novo ficheiro de currículo em PDF
-        const curriculoInput = document.getElementById('edit-curriculo');
-        if (curriculoInput && curriculoInput.files[0]) {
-            formData.append('curriculo', curriculoInput.files[0]);
-        }
-
-        // Identifica o ID real do candidato
-        const idCandidato = candidato.id_candidato || candidato.id;
-
         try {
-            // Envia os dados atualizados para a API do backend via requisição PUT utilizando FormData
-            const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidatos/${idCandidato}`, {
-                method: 'PUT',
-                body: formData
+            const resposta = await fetch(`${API_URL}/api/vagas`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(novaVaga)
             });
-
             const resultado = await resposta.json();
 
-            // Se a atualização for bem-sucedida no servidor
             if (resposta.ok) {
-                alert(resultado.mensagem); // Exibe mensagem informativa de sucesso
-                
-                // Atualiza os dados localmente no objeto candidato com os novos valores inseridos nos inputs
-                candidato.nome = document.getElementById('edit-nome').value.trim();
-                candidato.telefone = telefone;
-                candidato.resumo = resumo;
-                candidato.formacao = formacao;
-                candidato.cidade = resultado.cidade || (cidade ? `${cidade} - ${estado}` : '');
-                candidato.foto_perfil = resultado.foto_perfil || candidato.foto_perfil || null;
-                candidato.curriculo_pdf = resultado.curriculo_pdf || candidato.curriculo_pdf || null;
-                
-                // Atualiza o objeto serializado no localStorage com as novas informações
-                localStorage.setItem('candidatoLogado', JSON.stringify(candidato));
-                
-                fecharModalEdicao(); // Fecha o modal de edição
-                location.reload(); // Recarrega a página para atualizar visualmente todas as mudanças
+                alert(resultado.mensagem || 'Vaga publicada com sucesso!');
+                formCadastrarVaga.reset();
+                fecharModalVaga();
+                carregarVagasRH();
             } else {
-                alert(resultado.erro || 'Erro ao atualizar perfil.');
+                alert(resultado.erro || 'Erro ao publicar vaga.');
             }
         } catch (erro) {
-            console.error('Erro de conexão:', erro);
-            alert('Não foi possível conectar ao servidor para atualizar.');
+            console.error('Erro ao cadastrar vaga:', erro);
+            alert('Não foi possível conectar ao servidor.');
         }
     });
+}
+
+async function excluirVaga(idVaga) {
+    if (!confirm('Deseja realmente excluir esta vaga?')) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/api/vagas/${idVaga}`, {
+            method: 'DELETE'
+        });
+        if (resposta.ok) {
+            carregarVagasRH();
+        } else {
+            const dados = await resposta.json().catch(() => ({}));
+            alert(dados.erro || 'Erro ao excluir vaga.');
+        }
+    } catch (erro) {
+        console.error('Erro ao excluir vaga:', erro);
+        alert('Erro de conexão ao excluir vaga.');
+    }
 }
