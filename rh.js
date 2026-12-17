@@ -1,292 +1,55 @@
-const API_URL = 'https://metroform-backend.onrender.com';
-
 // ==========================================
-// VERIFICAÇÃO DE SESSÃO DO GESTOR RH
+// FUNÇÃO TOAST INTERNA DO PAINEL RH (Autónoma)
 // ==========================================
-const adminStr = localStorage.getItem('adminLogado') || localStorage.getItem('rhLogado');
-const adminLogado = adminStr ? JSON.parse(adminStr) : null;
-
-let candidaturaSelecionadaId = null;
-
-if (!adminLogado || !adminLogado.email) {
-    alert('Você precisa estar logado para aceder a esta página.');
-    window.location.href = 'index.html';
-} else {
-    const nomeGestorEl = document.querySelector('.rh-perfil-topo .nome-gestor');
-    if (nomeGestorEl) {
-        nomeGestorEl.textContent = adminLogado.nome || 'Gestor RH';
+function mostrarToast(mensagem, tipo = 'erro') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        document.body.appendChild(container);
+    } else {
+        container.innerHTML = ''; 
     }
-    carregarPainelRH();
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${tipo}`;
+    toast.innerText = mensagem;
+
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
 }
 
+
+// ==========================================
+// INICIALIZAÇÃO DA PÁGINA DO PAINEL RH
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+    const adminLogado = JSON.parse(localStorage.getItem('adminLogado'));
+    
+    if (!adminLogado) {
+        mostrarToast('Acesso restrito. Faça login como Gestor RH.', 'erro');
+        setTimeout(() => {
+            window.location.href = 'index.html';
+        }, 1500);
+        return;
+    }
+
+    carregarCandidaturasRH();
+    carregarBancoTalentosRH();
+    carregarVagasPainelRH();
+    carregarEstatisticasRH();
+});
+
+// Função global para terminar a sessão do Gestor de RH (Logout)
 function logoutGestor() {
     localStorage.removeItem('adminLogado');
-    localStorage.removeItem('rhLogado');
-    localStorage.removeItem('candidatoLogado');
     window.location.href = 'index.html';
 }
 
-function escaparHtml(valor) {
-    return String(valor ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-function urlUpload(nomeArquivo) {
-    return `${API_URL}/uploads/${encodeURIComponent(nomeArquivo)}`;
-}
-
-// ==========================================
-// CARREGAMENTO GERAL DO PAINEL RH
-// ==========================================
-async function carregarPainelRH() {
-    await Promise.all([
-        carregarCandidaturasRH(),
-        carregarBancoTalentosRH(),
-        carregarVagasRH()
-    ]);
-}
-
-async function carregarCandidaturasRH() {
-    const tbody = document.getElementById('tabela-candidatos-rh');
-    const contadorCandidatos = document.getElementById('contador-candidatos');
-    if (!tbody) return;
-
-    try {
-        const resposta = await fetch(`${API_URL}/api/candidaturas`);
-        if (!resposta.ok) {
-            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Nenhuma candidatura encontrada.</td></tr>`;
-            if (contadorCandidatos) contadorCandidatos.textContent = '0';
-            return;
-        }
-
-        const candidaturas = await resposta.json();
-        if (contadorCandidatos) {
-            contadorCandidatos.textContent = String(candidaturas.length);
-        }
-
-        if (!Array.isArray(candidaturas) || candidaturas.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Nenhum candidato inscrito até ao momento.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = '';
-        candidaturas.forEach((item) => {
-            const idCand = item.id_candidatura || item.id;
-            const statusTexto = String(item.status_candidatura || 'Em Análise').trim();
-            const statusLower = statusTexto.toLowerCase();
-            let classeStatus = 'status-analise';
-            if (statusLower === 'aprovado') classeStatus = 'status-aprovado';
-            else if (statusLower === 'reprovado') classeStatus = 'status-reprovado';
-
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${escaparHtml(item.nome || item.nome_candidato || 'Candidato')}</td>
-                <td>${escaparHtml(item.titulo || item.titulo_vaga || '-')}</td>
-                <td>${escaparHtml(item.setor || '-')}</td>
-                <td><span class="status-badge ${classeStatus}">${escaparHtml(statusTexto)}</span></td>
-                <td>
-                    <button type="button" class="btn-acao-ver" onclick="abrirDetalhesCandidatura(${escaparHtml(idCand)})">
-                        Ver Perfil
-                    </button>
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
-    } catch (erro) {
-        console.error('Erro ao carregar candidaturas no RH:', erro);
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Erro ao carregar candidaturas.</td></tr>`;
-    }
-}
-
-async function abrirDetalhesCandidatura(idCandidatura) {
-    candidaturaSelecionadaId = idCandidatura;
-    try {
-        const resposta = await fetch(`${API_URL}/api/candidaturas`);
-        if (!resposta.ok) return;
-        const lista = await resposta.json();
-        const item = lista.find((c) => Number(c.id_candidatura || c.id) === Number(idCandidatura));
-        if (!item) return;
-
-        document.getElementById('modal-nome').textContent = item.nome || item.nome_candidato || '---';
-        document.getElementById('modal-email').textContent = item.email || '---';
-        document.getElementById('modal-telefone').textContent = item.telefone || 'Não informado';
-        document.getElementById('modal-cidade').textContent = item.cidade || 'Não informada';
-        document.getElementById('modal-formacao').textContent = item.formacao || 'Não informada';
-        document.getElementById('modal-vaga').textContent = item.titulo || item.titulo_vaga || '---';
-        document.getElementById('modal-setor').textContent = item.setor || '---';
-        document.getElementById('modal-resumo').textContent = item.resumo || 'Sem resumo profissional cadastrado.';
-
-        const pdfContainer = document.getElementById('modal-pdf-container');
-        if (pdfContainer) {
-            if (item.curriculo_pdf && item.curriculo_pdf !== 'null' && item.curriculo_pdf !== 'undefined') {
-                pdfContainer.innerHTML = `<a href="${escaparHtml(urlUpload(item.curriculo_pdf))}" target="_blank" rel="noopener">Abrir Currículo (PDF)</a>`;
-            } else {
-                pdfContainer.textContent = 'Nenhum PDF anexado.';
-            }
-        }
-
-        const modal = document.getElementById('modal-curriculo');
-        if (modal) {
-            modal.style.display = 'flex';
-            modal.classList.remove('oculto');
-        }
-    } catch (erro) {
-        console.error('Erro ao abrir detalhes da candidatura:', erro);
-    }
-}
-
-function fecharModal() {
-    const modal = document.getElementById('modal-curriculo');
-    if (modal) {
-        modal.style.display = 'none';
-        modal.classList.add('oculto');
-    }
-    candidaturaSelecionadaId = null;
-}
-
-async function atualizarStatusCandidatura(novoStatus) {
-    if (!candidaturaSelecionadaId) return;
-
-    try {
-        const resposta = await fetch(`${API_URL}/api/candidaturas/${candidaturaSelecionadaId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status_candidatura: novoStatus })
-        });
-        const resultado = await resposta.json();
-
-        if (resposta.ok) {
-            alert(resultado.mensagem || `Candidatura marcada como ${novoStatus}.`);
-            fecharModal();
-            carregarCandidaturasRH();
-        } else {
-            alert(resultado.erro || 'Erro ao atualizar status da candidatura.');
-        }
-    } catch (erro) {
-        console.error('Erro ao atualizar status:', erro);
-        alert('Não foi possível conectar ao servidor.');
-    }
-}
-
-// ==========================================
-// BANCO GERAL DE TALENTOS (RH)
-// ==========================================
-async function carregarBancoTalentosRH() {
-    const tbody = document.getElementById('tabela-banco-talentos');
-    if (!tbody) return;
-
-    try {
-        const resposta = await fetch(`${API_URL}/api/banco-talentos`);
-        if (!resposta.ok) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Nenhum currículo no banco de talentos.</td></tr>`;
-            return;
-        }
-
-        const talentos = await resposta.json();
-        if (!Array.isArray(talentos) || talentos.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Nenhum currículo enviado até ao momento.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = '';
-        talentos.forEach((t) => {
-            const idTalento = t.id_talento || t.id;
-            const linkPdf = t.curriculo_pdf
-                ? `<a href="${escaparHtml(urlUpload(t.curriculo_pdf))}" target="_blank" rel="noopener">Ver PDF</a>`
-                : 'Não enviado';
-            const dataFormatada = t.data_envio ? new Date(t.data_envio).toLocaleDateString('pt-BR') : '-';
-
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${escaparHtml(t.nome)}</td>
-                <td>${escaparHtml(t.email)}</td>
-                <td>${escaparHtml(t.telefone || '-')}</td>
-                <td>${linkPdf}</td>
-                <td>${escaparHtml(dataFormatada)}</td>
-                <td>
-                    <button type="button" class="btn-excluir-vaga" onclick="excluirTalento(${escaparHtml(idTalento)})">
-                        Excluir
-                    </button>
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
-    } catch (erro) {
-        console.error('Erro ao carregar banco de talentos:', erro);
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Erro ao carregar banco de talentos.</td></tr>`;
-    }
-}
-
-async function excluirTalento(idTalento) {
-    if (!confirm('Deseja realmente remover este currículo do banco de talentos?')) return;
-
-    try {
-        const resposta = await fetch(`${API_URL}/api/banco-talentos/${idTalento}`, {
-            method: 'DELETE'
-        });
-        if (resposta.ok) {
-            carregarBancoTalentosRH();
-        } else {
-            const dados = await resposta.json().catch(() => ({}));
-            alert(dados.erro || 'Erro ao excluir registo.');
-        }
-    } catch (erro) {
-        console.error('Erro ao excluir talento:', erro);
-        alert('Erro de conexão ao excluir registo.');
-    }
-}
-
-// ==========================================
-// GESTÃO DE VAGAS (RH)
-// ==========================================
-async function carregarVagasRH() {
-    const listaVagas = document.getElementById('lista-vagas-rh');
-    const contadorVagas = document.getElementById('contador-vagas');
-    if (!listaVagas) return;
-
-    try {
-        const resposta = await fetch(`${API_URL}/api/vagas`);
-        if (!resposta.ok) {
-            listaVagas.innerHTML = '<p>Não foi possível carregar as vagas.</p>';
-            if (contadorVagas) contadorVagas.textContent = '0';
-            return;
-        }
-
-        const vagas = await resposta.json();
-        if (contadorVagas) {
-            contadorVagas.textContent = String(vagas.length);
-        }
-
-        if (!Array.isArray(vagas) || vagas.length === 0) {
-            listaVagas.innerHTML = '<p style="color:#666;">Nenhuma vaga cadastrada no momento.</p>';
-            return;
-        }
-
-        listaVagas.innerHTML = '';
-        vagas.forEach((vaga) => {
-            const idVaga = vaga.id_vaga || vaga.id;
-            const item = document.createElement('div');
-            item.className = 'item-vaga-rh';
-            item.innerHTML = `
-                <div>
-                    <strong>${escaparHtml(vaga.titulo)}</strong> — ${escaparHtml(vaga.setor)} (${escaparHtml(vaga.localizacao || 'Guarulhos / SP')})
-                    <p style="margin:4px 0 0;font-size:13px;color:#555;">${escaparHtml(vaga.requisitos || '')}</p>
-                </div>
-                <button type="button" class="btn-excluir-vaga" onclick="excluirVaga(${escaparHtml(idVaga)})">
-                    Excluir Vaga
-                </button>
-            `;
-            listaVagas.appendChild(item);
-        });
-    } catch (erro) {
-        console.error('Erro ao carregar vagas no RH:', erro);
-        listaVagas.innerHTML = '<p>Erro ao carregar vagas.</p>';
-    }
-}
-
+// Função para exibir o modal de criação de nova vaga na tela
 function abrirModalVaga() {
     const modal = document.getElementById('modal-nova-vaga');
     if (modal) {
@@ -295,6 +58,7 @@ function abrirModalVaga() {
     }
 }
 
+// Função para ocultar o modal de criação de nova vaga
 function fecharModalVaga() {
     const modal = document.getElementById('modal-nova-vaga');
     if (modal) {
@@ -303,56 +67,344 @@ function fecharModalVaga() {
     }
 }
 
+// Função para fechar o modal de detalhes do currículo/candidato
+function fecharModal() {
+    const modal = document.getElementById('modal-curriculo');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.add('oculto');
+    }
+}
+
+
+// ==========================================
+// CADASTRO DE NOVA VAGA (Com fecho automático)
+// ==========================================
 const formCadastrarVaga = document.getElementById('form-cadastrar-vaga');
 if (formCadastrarVaga) {
-    formCadastrarVaga.addEventListener('submit', async (e) => {
+    formCadastrarVaga.addEventListener('submit', async function(e) {
         e.preventDefault();
 
+        const inputTitulo = document.getElementById('input-titulo-vaga') || document.getElementById('titulo-vaga');
+        const inputSetor = document.getElementById('input-setor-vaga') || document.getElementById('setor-vaga');
+        const inputLocal = document.getElementById('input-local-vaga') || document.getElementById('local-vaga');
+        const inputRequisitos = document.getElementById('input-requisitos-vaga') || document.getElementById('requisitos-vaga');
+
         const novaVaga = {
-            titulo: document.getElementById('input-titulo-vaga').value.trim(),
-            setor: document.getElementById('input-setor-vaga').value.trim(),
-            localizacao: document.getElementById('input-local-vaga').value.trim(),
-            requisitos: document.getElementById('input-requisitos-vaga').value.trim()
+            titulo: inputTitulo ? inputTitulo.value.trim() : '',
+            setor: inputSetor ? inputSetor.value.trim() : '',
+            localizacao: (inputLocal ? inputLocal.value.trim() : '') || 'Guarulhos / SP',
+            requisitos: inputRequisitos ? inputRequisitos.value.trim() : ''
         };
 
+        if (!novaVaga.titulo || !novaVaga.setor) {
+            mostrarToast('Preencha o Título e o Setor da vaga.', 'erro');
+            return;
+        }
+
         try {
-            const resposta = await fetch(`${API_URL}/api/vagas`, {
+            const resposta = await fetch('https://metroform.onrender.com/api/vagas', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(novaVaga)
             });
+
             const resultado = await resposta.json();
 
             if (resposta.ok) {
-                alert(resultado.mensagem || 'Vaga publicada com sucesso!');
-                formCadastrarVaga.reset();
-                fecharModalVaga();
-                carregarVagasRH();
+                mostrarToast(resultado.mensagem || 'Vaga cadastrada com sucesso!', 'sucesso');
+                formCadastrarVaga.reset(); 
+                fecharModalVaga(); // Fecha o modal imediatamente
+                carregarVagasPainelRH(); 
+                carregarEstatisticasRH(); 
             } else {
-                alert(resultado.erro || 'Erro ao publicar vaga.');
+                mostrarToast(resultado.erro || 'Erro ao cadastrar a vaga.', 'erro');
             }
         } catch (erro) {
-            console.error('Erro ao cadastrar vaga:', erro);
-            alert('Não foi possível conectar ao servidor.');
+            console.error('Erro de conexão:', erro);
+            mostrarToast('Não foi possível conectar ao servidor para cadastrar a vaga.', 'erro');
         }
     });
 }
 
-async function excluirVaga(idVaga) {
-    if (!confirm('Deseja realmente excluir esta vaga?')) return;
+
+// ==========================================
+// CARREGAR E EXCLUIR VAGAS NO PAINEL DO RH
+// ==========================================
+async function carregarVagasPainelRH() {
+    const containerVagas = document.getElementById('lista-vagas-rh');
+    if (!containerVagas) return;
 
     try {
-        const resposta = await fetch(`${API_URL}/api/vagas/${idVaga}`, {
+        const resposta = await fetch('https://metroform.onrender.com/api/vagas');
+        if (!resposta.ok) return;
+
+        const vagas = await resposta.json();
+
+        if (vagas.length === 0) {
+            containerVagas.innerHTML = '<p style="color: #666; font-size: 14px; padding: 10px;">Nenhuma vaga cadastrada no momento.</p>';
+            return;
+        }
+
+        containerVagas.innerHTML = ''; 
+        vagas.forEach(vaga => {
+            const idVagaReal = vaga.id_vaga || vaga.id; 
+
+            const itemVaga = document.createElement('div');
+            itemVaga.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: #fdfdfd; border: 1px solid #e0e0e0; padding: 15px; margin-bottom: 10px; border-radius: 6px;";
+            
+            itemVaga.innerHTML = `
+                <div>
+                    <h4 style="margin: 0 0 5px 0; color: #1a1a1a;">${vaga.titulo}</h4>
+                    <p style="margin: 0; font-size: 13px; color: #666;"><strong>Setor:</strong> ${vaga.setor} | <strong>Local:</strong> ${vaga.localizacao || 'Guarulhos / SP'}</p>
+                </div>
+                <div>
+                    <button onclick="excluirVaga(${idVagaReal})" class="btn-profissional btn-vermelho" style="padding: 6px 12px; font-size: 13px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                        <i class="fa-solid fa-trash"></i> Excluir
+                    </button>
+                </div>
+            `;
+            containerVagas.appendChild(itemVaga);
+        });
+
+    } catch (erro) {
+        console.error('Erro ao carregar vagas no painel do RH:', erro);
+    }
+}
+
+async function excluirVaga(idVaga) {
+    try {
+        const resposta = await fetch(`https://metroform.onrender.com/api/vagas/${idVaga}`, {
             method: 'DELETE'
         });
+
+        const resultado = await resposta.json();
+
         if (resposta.ok) {
-            carregarVagasRH();
+            mostrarToast(resultado.mensagem || 'Vaga excluída com sucesso!', 'sucesso');
+            carregarVagasPainelRH(); 
+            carregarEstatisticasRH(); 
         } else {
-            const dados = await resposta.json().catch(() => ({}));
-            alert(dados.erro || 'Erro ao excluir vaga.');
+            mostrarToast(resultado.erro || 'Erro ao excluir a vaga.', 'erro');
         }
     } catch (erro) {
-        console.error('Erro ao excluir vaga:', erro);
-        alert('Erro de conexão ao excluir vaga.');
+        console.error('Erro de conexão ao excluir:', erro);
+        mostrarToast('Não foi possível conectar ao servidor para excluir a vaga.', 'erro');
+    }
+}
+
+
+// ==========================================
+// GESTÃO DE CANDIDATURAS RECENTES
+// ==========================================
+async function carregarCandidaturasRH() {
+    const tbody = document.getElementById('tabela-candidatos-rh');
+    if (!tbody) return;
+
+    try {
+        const resposta = await fetch('https://metroform.onrender.com/api/candidaturas-rh');
+        if (!resposta.ok) return;
+
+        const candidaturas = await resposta.json();
+        tbody.innerHTML = ''; 
+
+        if (candidaturas.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666; padding: 20px;">Nenhuma candidatura recente encontrada.</td></tr>';
+            return;
+        }
+
+        candidaturas.forEach(item => {
+            const idCandidaturaReal = item.id_candidatura || item.id;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${item.candidato_nome}</td>
+                <td>${item.vaga_titulo}</td>
+                <td>${item.vaga_setor}</td>
+                <td><span class="status-badge">${item.status_candidatura || 'Em Análise'}</span></td>
+                <td>
+                    <div class="acoes-candidatura">
+                        <button type="button" onclick='abrirDetalhesCandidato(${JSON.stringify(item)})' class="btn-profissional" style="padding: 5px 10px; font-size: 12px;">Ver Detalhes</button>
+                        <button type="button" onclick="excluirCandidaturaRH(${idCandidaturaReal})" class="btn-excluir-tabela">
+                            <i class="fa-solid fa-trash"></i> Excluir
+                        </button>
+                    </div>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (erro) {
+        console.error('Erro ao carregar candidaturas do RH:', erro);
+    }
+}
+
+async function excluirCandidaturaRH(idCandidatura) {
+    if (!idCandidatura) return;
+
+    try {
+        const resposta = await fetch(`https://metroform.onrender.com/api/candidaturas/${idCandidatura}`, {
+            method: 'DELETE'
+        });
+
+        const resultado = await resposta.json();
+
+        if (resposta.ok) {
+            mostrarToast(resultado.mensagem || 'Candidatura excluída com sucesso!', 'sucesso');
+            if (candidaturaSelecionadaId === idCandidatura) {
+                fecharModal();
+                candidaturaSelecionadaId = null;
+            }
+            carregarCandidaturasRH();
+            carregarEstatisticasRH();
+        } else {
+            mostrarToast(resultado.erro || 'Erro ao excluir a candidatura.', 'erro');
+        }
+    } catch (erro) {
+        console.error('Erro de conexão ao excluir candidatura:', erro);
+        mostrarToast('Não foi possível conectar ao servidor para excluir a candidatura.', 'erro');
+    }
+}
+
+
+// ==========================================
+// BANCO GERAL DE TALENTOS (GESTÃO RH)
+// ==========================================
+async function carregarBancoTalentosRH() {
+    const tbody = document.getElementById('tabela-banco-talentos');
+    if (!tbody) return;
+
+    try {
+        const resposta = await fetch('https://metroform.onrender.com/api/banco-talentos');
+        if (!resposta.ok) return;
+
+        const dados = await resposta.json();
+        const talentos = dados.talentos || dados;
+        tbody.innerHTML = '';
+
+        if (!Array.isArray(talentos) || talentos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 20px;">Nenhum currículo no banco de talentos.</td></tr>';
+            return;
+        }
+
+        talentos.forEach(talento => {
+            const idTalentoReal = talento.id_talento || talento.id;
+            const tr = document.createElement('tr');
+            
+            tr.innerHTML = `
+                <td>${talento.nome}</td>
+                <td>${talento.email}</td>
+                <td>${talento.telefone || '-'}</td>
+                <td><a href="https://metroform.onrender.com/uploads/${talento.curriculo_pdf}" target="_blank" style="background-color: #f1f1f1; color: #7A0000; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight: 600; font-size: 12px;">Ver PDF</a></td>
+                <td>${new Date(talento.data_envio).toLocaleDateString('pt-BR')}</td>
+                <td>
+                    <button onclick="excluirTalento(${idTalentoReal})" class="btn-profissional btn-vermelho" style="padding: 6px 10px; font-size: 12px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                        <i class="fa-solid fa-trash"></i> Excluir
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (erro) {
+        console.error('Erro ao carregar banco de talentos:', erro);
+    }
+}
+
+async function excluirTalento(idTalento) {
+    try {
+        const resposta = await fetch(`https://metroform.onrender.com/api/banco-talentos/${idTalento}`, {
+            method: 'DELETE'
+        });
+
+        const resultado = await resposta.json();
+
+        if (resposta.ok) {
+            mostrarToast(resultado.mensagem || 'Currículo removido com sucesso!', 'sucesso');
+            carregarBancoTalentosRH(); 
+        } else {
+            mostrarToast(resultado.erro || 'Erro ao excluir o currículo.', 'erro');
+        }
+    } catch (erro) {
+        console.error('Erro de conexão ao excluir talento:', erro);
+        mostrarToast('Não foi possível conectar ao servidor.', 'erro');
+    }
+}
+
+
+// ==========================================
+// ESTATÍSTICAS DO PAINEL RH
+// ==========================================
+async function carregarEstatisticasRH() {
+    try {
+        const resposta = await fetch('https://metroform.onrender.com/api/estatisticas-rh');
+        if (!resposta.ok) return;
+
+        const dados = await resposta.json();
+
+        const elVagas = document.getElementById('contador-vagas');
+        const elCandidatos = document.getElementById('contador-candidatos');
+        const elMatches = document.getElementById('contador-matches');
+
+        if (elVagas) elVagas.textContent = dados.vagasAtivas;
+        if (elCandidatos) elCandidatos.textContent = dados.candidatosInscritos;
+        if (elMatches) elMatches.textContent = dados.matchesAltos;
+
+    } catch (erro) {
+        console.error('Erro ao carregar estatísticas do RH:', erro);
+    }
+}
+
+
+// ==========================================
+// DETALHES E STATUS DO CANDIDATO (MODAL)
+// ==========================================
+let candidaturaSelecionadaId = null;
+
+function abrirDetalhesCandidato(item) {
+    candidaturaSelecionadaId = item.id_candidatura; 
+
+    document.getElementById('modal-nome').textContent = item.candidato_nome || '---';
+    document.getElementById('modal-email').textContent = item.candidato_email || '---';
+    document.getElementById('modal-telefone').textContent = item.candidato_telefone || 'Não informado';
+    document.getElementById('modal-cidade').textContent = item.candidato_cidade || 'Não informado';
+    document.getElementById('modal-formacao').textContent = item.candidato_formacao || 'Não informada';
+    document.getElementById('modal-vaga').textContent = item.vaga_titulo || '---';
+    document.getElementById('modal-setor').textContent = item.vaga_setor || '---';
+    document.getElementById('modal-resumo').textContent = item.candidato_resumo || 'Nenhum resumo informado.';
+
+    const pdfContainer = document.getElementById('modal-pdf-container');
+    if (item.curriculo_pdf && item.curriculo_pdf !== 'null') {
+        pdfContainer.innerHTML = `<a href="https://metroform.onrender.com/uploads/${item.curriculo_pdf}" target="_blank" style="color: #7A0000; font-weight: bold;"><i class="fa-solid fa-file-pdf"></i> Abrir Currículo em PDF</a>`;
+    } else {
+        pdfContainer.textContent = 'Nenhum currículo em anexo.';
+    }
+
+    const modal = document.getElementById('modal-curriculo');
+    if (modal) {
+        modal.style.display = 'flex';
+        modal.classList.remove('oculto');
+    }
+}
+
+async function atualizarStatusCandidatura(novoStatus) {
+    if (!candidaturaSelecionadaId) return; 
+
+    try {
+        const resposta = await fetch(`https://metroform.onrender.com/api/candidaturas/${candidaturaSelecionadaId}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: novoStatus })
+        });
+
+        const resultado = await resposta.json();
+
+        if (resposta.ok) {
+            mostrarToast(resultado.mensagem, 'sucesso'); 
+            fecharModal(); 
+            carregarCandidaturasRH(); 
+        } else {
+            mostrarToast(resultado.erro || 'Erro ao atualizar status.', 'erro');
+        }
+    } catch (erro) {
+        console.error('Erro de conexão:', erro);
+        mostrarToast('Não foi possível conectar ao servidor.', 'erro');
     }
 }
