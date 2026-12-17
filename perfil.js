@@ -1,3 +1,5 @@
+const API_BASE_URL = 'http://localhost:3000';
+
 // Obtém a string JSON com os dados do candidato armazenados no localStorage do navegador
 const candidatoStr = localStorage.getItem('candidatoLogado');
 // Se existir dados, converte a string JSON de volta para objeto JavaScript; caso contrário, atribui null
@@ -36,7 +38,7 @@ function arquivoSalvo(nome) {
 }
 
 function urlUpload(nomeArquivo) {
-    return `https://metroform-backend.onrender.com/uploads/${encodeURIComponent(nomeArquivo)}`;
+    return `${API_BASE_URL}/uploads/${encodeURIComponent(nomeArquivo)}`;
 }
 
 function iniciaisDoNome(nome) {
@@ -110,7 +112,7 @@ function exibirDadosPerfil(dados) {
 
 async function sincronizarPerfilComServidor(idCandidato) {
     try {
-        const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidatos/${idCandidato}`);
+        const resposta = await fetch(`${API_BASE_URL}/api/candidatos/${idCandidato}`);
         if (!resposta.ok) return;
         const dados = await resposta.json();
         Object.assign(candidato, dados, {
@@ -131,9 +133,9 @@ async function carregarCandidaturas(idCandidato) {
     if (!containerLista) return; // Se o container não existir na página, interrompe a execução
 
     try {
-        // Realiza uma requisição GET assíncrona para buscar as candidaturas do candidato específico na API (corrigido '=-')
-        const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidaturas/${idCandidato}`);
-        
+        // Realiza uma requisição GET assíncrona para buscar as candidaturas do candidato específico na API
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas/${idCandidato}`);
+
         // Se a resposta da API não for bem-sucedida
         if (!resposta.ok) {
             containerLista.innerHTML = '<p style="color: #666; font-size: 14px;">Ainda não se candidatou a nenhuma vaga.</p>';
@@ -222,7 +224,7 @@ function abrirModalEdicao() {
     document.getElementById('edit-cidade').value = local.cidade;
     document.getElementById('edit-estado').value = local.estado;
     atualizarContadorResumo(document.getElementById('edit-resumo'));
-    
+
     // Seleciona o elemento modal de edição no DOM
     const modal = document.getElementById('modal-edicao');
     if (modal) {
@@ -306,7 +308,7 @@ if (formEditarPerfil) {
         formData.append('formacao', formacao);
         formData.append('cidade', cidade);
         formData.append('estado', estado);
-        
+
         if (fotoArquivo) {
             formData.append('foto', fotoArquivo);
         }
@@ -322,7 +324,7 @@ if (formEditarPerfil) {
 
         try {
             // Envia os dados atualizados para a API do backend via requisição PUT utilizando FormData
-            const resposta = await fetch(`https://metroform-backend.onrender.com/api/candidatos/${idCandidato}`, {
+            const resposta = await fetch(`${API_BASE_URL}/api/candidatos/${idCandidato}`, {
                 method: 'PUT',
                 body: formData
             });
@@ -332,7 +334,7 @@ if (formEditarPerfil) {
             // Se a atualização for bem-sucedida no servidor
             if (resposta.ok) {
                 alert(resultado.mensagem); // Exibe mensagem informativa de sucesso
-                
+
                 // Atualiza os dados localmente no objeto candidato com os novos valores inseridos nos inputs
                 candidato.nome = document.getElementById('edit-nome').value.trim();
                 candidato.telefone = telefone;
@@ -341,10 +343,10 @@ if (formEditarPerfil) {
                 candidato.cidade = resultado.cidade || (cidade ? `${cidade} - ${estado}` : '');
                 candidato.foto_perfil = resultado.foto_perfil || candidato.foto_perfil || null;
                 candidato.curriculo_pdf = resultado.curriculo_pdf || candidato.curriculo_pdf || null;
-                
+
                 // Atualiza o objeto serializado no localStorage com as novas informações
                 localStorage.setItem('candidatoLogado', JSON.stringify(candidato));
-                
+
                 fecharModalEdicao(); // Fecha o modal de edição
                 location.reload(); // Recarrega a página para atualizar visualmente todas as mudanças
             } else {

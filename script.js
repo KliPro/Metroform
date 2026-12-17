@@ -1,3 +1,5 @@
+const API_BASE_URL = 'http://localhost:3000';
+
 // ==========================================
 // FUNÇÃO GLOBAL DE TOAST NOTIFICATIONS (Atualizada para não empilhar)
 // ==========================================
@@ -84,7 +86,7 @@ function mudarAbaCand(tipo) {
 // ==========================================
 document.getElementById('form-cadastro-candidato').addEventListener('submit', async function(e) {
     e.preventDefault();
-    
+
     const dadosCandidato = {
         nome: document.getElementById('nome-cad-cand').value,
         email: document.getElementById('email-cad-cand').value,
@@ -92,7 +94,7 @@ document.getElementById('form-cadastro-candidato').addEventListener('submit', as
     };
 
     try {
-        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidatos', {
+        const resposta = await fetch(`${API_BASE_URL}/api/candidatos`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(dadosCandidato)
@@ -118,14 +120,14 @@ document.getElementById('form-cadastro-candidato').addEventListener('submit', as
 // ==========================================
 document.getElementById('form-login-candidato').addEventListener('submit', async function(e) {
     e.preventDefault();
-    
+
     const dadosLogin = {
         email: document.getElementById('email-login-cand').value,
         senha: document.getElementById('senha-login-cand').value
     };
 
     try {
-        const resposta = await fetch('https://metroform-backend.onrender.com/api/login', {
+        const resposta = await fetch(`${API_BASE_URL}/api/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(dadosLogin)
@@ -160,7 +162,7 @@ if (formLoginRhModal) {
 
         if (emailInput === "rh@metroform.com" && senhaInput === "123456") {
             localStorage.removeItem('candidatoLogado');
-            
+
             const dadosAdmin = {
                 nome: "Gestor RH",
                 email: emailInput
@@ -181,7 +183,7 @@ const formModalRecuperar = document.getElementById('form-modal-recuperar');
 if (formModalRecuperar) {
     formModalRecuperar.addEventListener('submit', async function(e) {
         e.preventDefault(); // Evita o recarregamento padrão
-        
+
         const email = document.getElementById('email-recuperar').value.trim();
         const novaSenhaInput = document.getElementById('nova-senha-recuperar');
         const novaSenha = novaSenhaInput ? novaSenhaInput.value.trim() : '';
@@ -199,13 +201,13 @@ if (formModalRecuperar) {
 
         try {
             // Envia solicitação de recuperação para a API do backend
-            const resposta = await fetch('https://metroform-backend.onrender.com/api/recuperar-senha', {
+            const resposta = await fetch(`${API_BASE_URL}/api/recuperar-senha`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, novaSenha })
             });
             const resultado = await resposta.json();
-            
+
             if (resposta.ok) {
                 mostrarToast(resultado.mensagem || 'Senha redefinida com sucesso!', 'sucesso'); // Toast verde elegante
                 fecharModalRecuperar(); // Fecha o modal automaticamente
@@ -225,10 +227,10 @@ if (formModalRecuperar) {
 // LOGOUT GERAL DO SISTEMA
 // ==========================================
 function logoutGeral() {
-    localStorage.removeItem('candidatoLogado'); 
-    localStorage.removeItem('adminLogado');    
-    localStorage.removeItem('rhLogado');        
-    window.location.href = 'index.html';        
+    localStorage.removeItem('candidatoLogado');
+    localStorage.removeItem('adminLogado');
+    localStorage.removeItem('rhLogado');
+    window.location.href = 'index.html';
 }
 
 
@@ -240,14 +242,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const linkCandidato = document.getElementById('link-candidato-header');
 
     if (candidatoLogado && linkCandidato) {
-        const primeiroNome = candidatoLogado.nome.split(' ')[0]; 
-        linkCandidato.textContent = `Olá, ${primeiroNome}`; 
-        
+        const primeiroNome = candidatoLogado.nome.split(' ')[0];
+        linkCandidato.textContent = `Olá, ${primeiroNome}`;
+
         linkCandidato.onclick = function(e) {
             e.preventDefault();
             window.location.href = 'perfil.html';
         };
-        
+
         linkCandidato.classList.add('usuario-logado');
     }
 
@@ -256,13 +258,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (adminLogado && linkRh) {
         const primeiroNomeAdmin = adminLogado.nome.split(' ')[0];
-        linkRh.textContent = `Painel: ${primeiroNomeAdmin}`; 
-        
+        linkRh.textContent = `Painel: ${primeiroNomeAdmin}`;
+
         linkRh.onclick = function(e) {
             e.preventDefault();
             window.location.href = 'rh.html';
         };
-        
+
         linkRh.classList.add('usuario-logado');
     }
 });
@@ -273,7 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 document.addEventListener("DOMContentLoaded", function() {
     if (localStorage.getItem("adminLogado")) {
-        const linkBancoTalentos = document.querySelector(".link-banco-talentos"); 
+        const linkBancoTalentos = document.querySelector(".link-banco-talentos");
         if (linkBancoTalentos) {
             linkBancoTalentos.style.display = "none";
         }
@@ -287,7 +289,7 @@ async function carregarVagasNaHome() {
     if (!gridVagas) return;
 
     try {
-        const resposta = await fetch("https://metroform-backend.onrender.com/api/vagas");
+        const resposta = await fetch(`${API_BASE_URL}/api/vagas`);
         if (resposta.ok) {
             const vagas = await resposta.json();
 
@@ -297,10 +299,10 @@ async function carregarVagasNaHome() {
             }
 
             gridVagas.innerHTML = "";
-            
+
             vagas.slice(0, 3).forEach(vaga => {
                 const card = document.createElement("div");
-                
+
                 card.innerHTML = `
                     <h3 class="vaga-titulo">${vaga.titulo}</h3>
                     <p class="vaga-info"><strong>Setor:</strong> ${vaga.setor}</p>
@@ -359,7 +361,7 @@ function abrirModalBancoTalentos() {
     // Evento de clique protegido contra duplicações (envio único)
     document.getElementById('btn-envio-rapido').addEventListener('click', async function() {
         const botaoEnvio = this;
-        
+
         botaoEnvio.disabled = true;
         botaoEnvio.style.opacity = '0.7';
         botaoEnvio.style.cursor = 'not-allowed';
@@ -371,11 +373,11 @@ function abrirModalBancoTalentos() {
             formData.append('email', candidatoLogado.email || '');
             formData.append('telefone', candidatoLogado.telefone || '');
             formData.append('resumo', candidatoLogado.resumo || '');
-            
+
             const nomeCurriculo = candidatoLogado.curriculo_pdf || candidatoLogado.curriculoPdf || candidatoLogado.curriculo || 'curriculo_via_perfil.pdf';
             formData.append('curriculo_pdf_existente', nomeCurriculo);
 
-            const resposta = await fetch('https://metroform-backend.onrender.com/api/banco-talentos', {
+            const resposta = await fetch(`${API_BASE_URL}/api/banco-talentos`, {
                 method: 'POST',
                 body: formData
             });
@@ -410,7 +412,7 @@ function abrirModalBancoTalentos() {
 function fecharModalBancoTalentos() {
     const modal = document.getElementById('modal-banco-talentos');
     if (modal) {
-        modal.style.display = 'none'; 
+        modal.style.display = 'none';
         modal.classList.add('oculto');
     }
 }
@@ -429,14 +431,14 @@ if (formBancoTalentos) {
         formData.append('email', document.getElementById('talento-email').value.trim());
         formData.append('telefone', document.getElementById('talento-telefone').value.trim());
         formData.append('resumo', document.getElementById('talento-resumo').value.trim());
-        
+
         const curriculoFile = document.getElementById('talento-curriculo').files[0];
         if (curriculoFile) {
             formData.append('curriculo', curriculoFile);
         }
 
         try {
-            const resposta = await fetch('https://metroform-backend.onrender.com/api/banco-talentos', {
+            const resposta = await fetch(`${API_BASE_URL}/api/banco-talentos`, {
                 method: 'POST',
                 body: formData
             });
@@ -494,7 +496,7 @@ async function candidatarVaga(idVaga) {
     }
 
     try {
-        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidaturas', {
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -527,11 +529,11 @@ function atualizarContadorResumo(textarea) {
     const max = textarea.getAttribute('maxlength');
     const atual = textarea.value.length;
     const restantes = max - atual;
-    
+
     const contadorEl = document.getElementById('contador-resumo');
     if (contadorEl) {
         contadorEl.innerText = `${restantes} caracteres restantes`;
-        
+
         if (restantes < 30) {
             contadorEl.style.color = '#d32f2f';
         } else {
@@ -546,7 +548,7 @@ function atualizarContadorResumo(textarea) {
 // ==========================================
 function mascaraTelefone(input) {
     let valor = input.value.replace(/\D/g, '');
-    
+
     if (valor.length > 11) {
         valor = valor.substring(0, 11);
     }

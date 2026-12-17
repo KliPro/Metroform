@@ -1,3 +1,5 @@
+const API_BASE_URL = 'http://localhost:3000';
+
 // ==========================================
 // FUNÇÃO TOAST INTERNA DA PÁGINA DE VAGAS (Autónoma)
 // ==========================================
@@ -8,7 +10,7 @@ function mostrarToast(mensagem, tipo = 'erro') {
         container.id = 'toast-container';
         document.body.appendChild(container);
     } else {
-        container.innerHTML = ''; 
+        container.innerHTML = '';
     }
 
     const toast = document.createElement('div');
@@ -30,7 +32,7 @@ let todasAsVagasPagina = [];
 // ==========================================
 async function carregarVagasDoBanco() {
     try {
-        const resposta = await fetch('https://metroform-backend.onrender.com/api/vagas');
+        const resposta = await fetch(`${API_BASE_URL}/api/vagas`);
         todasAsVagasPagina = await resposta.json();
 
         // Aplica o filtro inicial considerando a URL (se houver parâmetro ?busca=...)
@@ -90,9 +92,9 @@ function filtrarVagasPagina() {
 
     const vagasFiltradas = todasAsVagasPagina.filter(vaga => {
         // Verifica se o texto digitado bate com título, setor, requisitos ou localização
-        const textoMatch = 
-            (vaga.titulo && vaga.titulo.toLowerCase().includes(termoBusca)) || 
-            (vaga.setor && vaga.setor.toLowerCase().includes(termoBusca)) || 
+        const textoMatch =
+            (vaga.titulo && vaga.titulo.toLowerCase().includes(termoBusca)) ||
+            (vaga.setor && vaga.setor.toLowerCase().includes(termoBusca)) ||
             (vaga.requisitos && vaga.requisitos.toLowerCase().includes(termoBusca)) ||
             (vaga.localizacao && vaga.localizacao.toLowerCase().includes(termoBusca));
 
@@ -164,7 +166,7 @@ async function candidatarVaga(idVaga) {
     }
 
     try {
-        const resposta = await fetch('https://metroform-backend.onrender.com/api/candidaturas', {
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
