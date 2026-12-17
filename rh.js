@@ -1,3 +1,5 @@
+const API_BASE_URL = 'https://metroform-backend.onrender.com';
+
 // ==========================================
 // FUNÇÃO TOAST INTERNA DO PAINEL RH (Autónoma)
 // ==========================================
@@ -8,7 +10,7 @@ function mostrarToast(mensagem, tipo = 'erro') {
         container.id = 'toast-container';
         document.body.appendChild(container);
     } else {
-        container.innerHTML = ''; 
+        container.innerHTML = '';
     }
 
     const toast = document.createElement('div');
@@ -22,19 +24,34 @@ function mostrarToast(mensagem, tipo = 'erro') {
     }, 3000);
 }
 
+function escaparHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 
 // ==========================================
 // INICIALIZAÇÃO DA PÁGINA DO PAINEL RH
 // ==========================================
+let candidaturaSelecionadaId = null;
+
 document.addEventListener('DOMContentLoaded', () => {
-    const adminLogado = JSON.parse(localStorage.getItem('adminLogado'));
-    
+    const adminLogado = JSON.parse(localStorage.getItem('adminLogado') || localStorage.getItem('rhLogado') || 'null');
+
     if (!adminLogado) {
         mostrarToast('Acesso restrito. Faça login como Gestor RH.', 'erro');
         setTimeout(() => {
             window.location.href = 'index.html';
         }, 1500);
         return;
+    }
+
+    const nomeGestorEl = document.querySelector('.rh-perfil-topo .nome-gestor');
+    if (nomeGestorEl) {
+        nomeGestorEl.textContent = adminLogado.nome || 'Gestor RH';
     }
 
     carregarCandidaturasRH();
@@ -46,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // Função global para terminar a sessão do Gestor de RH (Logout)
 function logoutGestor() {
     localStorage.removeItem('adminLogado');
+    localStorage.removeItem('rhLogado');
     window.location.href = 'index.html';
 }
 
@@ -103,7 +121,7 @@ if (formCadastrarVaga) {
         }
 
         try {
-            const resposta = await fetch('https://metroform.onrender.com/api/vagas', {
+            const resposta = await fetch(`${API_BASE_URL}/api/vagas`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(novaVaga)
@@ -113,10 +131,10 @@ if (formCadastrarVaga) {
 
             if (resposta.ok) {
                 mostrarToast(resultado.mensagem || 'Vaga cadastrada com sucesso!', 'sucesso');
-                formCadastrarVaga.reset(); 
-                fecharModalVaga(); // Fecha o modal imediatamente
-                carregarVagasPainelRH(); 
-                carregarEstatisticasRH(); 
+                formCadastrarVaga.reset();
+                fecharModalVaga();
+                carregarVagasPainelRH();
+                carregarEstatisticasRH();
             } else {
                 mostrarToast(resultado.erro || 'Erro ao cadastrar a vaga.', 'erro');
             }
@@ -136,7 +154,7 @@ async function carregarVagasPainelRH() {
     if (!containerVagas) return;
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/vagas');
+        const resposta = await fetch(`${API_BASE_URL}/api/vagas`);
         if (!resposta.ok) return;
 
         const vagas = await resposta.json();
@@ -146,20 +164,20 @@ async function carregarVagasPainelRH() {
             return;
         }
 
-        containerVagas.innerHTML = ''; 
+        containerVagas.innerHTML = '';
         vagas.forEach(vaga => {
-            const idVagaReal = vaga.id_vaga || vaga.id; 
+            const idVagaReal = vaga.id_vaga || vaga.id;
 
             const itemVaga = document.createElement('div');
-            itemVaga.style.cssText = "display: flex; justify-content: space-between; align-items: center; background: #fdfdfd; border: 1px solid #e0e0e0; padding: 15px; margin-bottom: 10px; border-radius: 6px;";
-            
+            itemVaga.style.cssText = 'display: flex; justify-content: space-between; align-items: center; background: #fdfdfd; border: 1px solid #e0e0e0; padding: 15px; margin-bottom: 10px; border-radius: 6px;';
+
             itemVaga.innerHTML = `
                 <div>
-                    <h4 style="margin: 0 0 5px 0; color: #1a1a1a;">${vaga.titulo}</h4>
-                    <p style="margin: 0; font-size: 13px; color: #666;"><strong>Setor:</strong> ${vaga.setor} | <strong>Local:</strong> ${vaga.localizacao || 'Guarulhos / SP'}</p>
+                    <h4 style="margin: 0 0 5px 0; color: #1a1a1a;">${escaparHtml(vaga.titulo)}</h4>
+                    <p style="margin: 0; font-size: 13px; color: #666;"><strong>Setor:</strong> ${escaparHtml(vaga.setor)} | <strong>Local:</strong> ${escaparHtml(vaga.localizacao || 'Guarulhos / SP')}</p>
                 </div>
                 <div>
-                    <button onclick="excluirVaga(${idVagaReal})" class="btn-profissional btn-vermelho" style="padding: 6px 12px; font-size: 13px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                    <button type="button" onclick="excluirVaga(${escaparHtml(idVagaReal)})" class="btn-profissional btn-vermelho" style="padding: 6px 12px; font-size: 13px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
                         <i class="fa-solid fa-trash"></i> Excluir
                     </button>
                 </div>
@@ -174,7 +192,7 @@ async function carregarVagasPainelRH() {
 
 async function excluirVaga(idVaga) {
     try {
-        const resposta = await fetch(`https://metroform.onrender.com/api/vagas/${idVaga}`, {
+        const resposta = await fetch(`${API_BASE_URL}/api/vagas/${idVaga}`, {
             method: 'DELETE'
         });
 
@@ -182,8 +200,8 @@ async function excluirVaga(idVaga) {
 
         if (resposta.ok) {
             mostrarToast(resultado.mensagem || 'Vaga excluída com sucesso!', 'sucesso');
-            carregarVagasPainelRH(); 
-            carregarEstatisticasRH(); 
+            carregarVagasPainelRH();
+            carregarEstatisticasRH();
         } else {
             mostrarToast(resultado.erro || 'Erro ao excluir a vaga.', 'erro');
         }
@@ -202,11 +220,11 @@ async function carregarCandidaturasRH() {
     if (!tbody) return;
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/candidaturas-rh');
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas-rh`);
         if (!resposta.ok) return;
 
         const candidaturas = await resposta.json();
-        tbody.innerHTML = ''; 
+        tbody.innerHTML = '';
 
         if (candidaturas.length === 0) {
             tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666; padding: 20px;">Nenhuma candidatura recente encontrada.</td></tr>';
@@ -216,15 +234,17 @@ async function carregarCandidaturasRH() {
         candidaturas.forEach(item => {
             const idCandidaturaReal = item.id_candidatura || item.id;
             const tr = document.createElement('tr');
+            const dadosJson = escaparHtml(JSON.stringify(item));
+
             tr.innerHTML = `
-                <td>${item.candidato_nome}</td>
-                <td>${item.vaga_titulo}</td>
-                <td>${item.vaga_setor}</td>
-                <td><span class="status-badge">${item.status_candidatura || 'Em Análise'}</span></td>
+                <td>${escaparHtml(item.candidato_nome)}</td>
+                <td>${escaparHtml(item.vaga_titulo)}</td>
+                <td>${escaparHtml(item.vaga_setor)}</td>
+                <td><span class="status-badge">${escaparHtml(item.status_candidatura || 'Em Análise')}</span></td>
                 <td>
                     <div class="acoes-candidatura">
-                        <button type="button" onclick='abrirDetalhesCandidato(${JSON.stringify(item)})' class="btn-profissional" style="padding: 5px 10px; font-size: 12px;">Ver Detalhes</button>
-                        <button type="button" onclick="excluirCandidaturaRH(${idCandidaturaReal})" class="btn-excluir-tabela">
+                        <button type="button" onclick='abrirDetalhesCandidato(${dadosJson})' class="btn-profissional" style="padding: 5px 10px; font-size: 12px;">Ver Detalhes</button>
+                        <button type="button" onclick="excluirCandidaturaRH(${escaparHtml(idCandidaturaReal)})" class="btn-excluir-tabela">
                             <i class="fa-solid fa-trash"></i> Excluir
                         </button>
                     </div>
@@ -241,7 +261,7 @@ async function excluirCandidaturaRH(idCandidatura) {
     if (!idCandidatura) return;
 
     try {
-        const resposta = await fetch(`https://metroform.onrender.com/api/candidaturas/${idCandidatura}`, {
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas/${idCandidatura}`, {
             method: 'DELETE'
         });
 
@@ -273,7 +293,7 @@ async function carregarBancoTalentosRH() {
     if (!tbody) return;
 
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/banco-talentos');
+        const resposta = await fetch(`${API_BASE_URL}/api/banco-talentos`);
         if (!resposta.ok) return;
 
         const dados = await resposta.json();
@@ -288,15 +308,18 @@ async function carregarBancoTalentosRH() {
         talentos.forEach(talento => {
             const idTalentoReal = talento.id_talento || talento.id;
             const tr = document.createElement('tr');
-            
+            const linkPdf = talento.curriculo_pdf
+                ? `<a href="${API_BASE_URL}/uploads/${encodeURIComponent(talento.curriculo_pdf)}" target="_blank" rel="noopener" style="background-color: #f1f1f1; color: #7A0000; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight: 600; font-size: 12px;">Ver PDF</a>`
+                : '-';
+
             tr.innerHTML = `
-                <td>${talento.nome}</td>
-                <td>${talento.email}</td>
-                <td>${talento.telefone || '-'}</td>
-                <td><a href="https://metroform.onrender.com/uploads/${talento.curriculo_pdf}" target="_blank" style="background-color: #f1f1f1; color: #7A0000; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight: 600; font-size: 12px;">Ver PDF</a></td>
-                <td>${new Date(talento.data_envio).toLocaleDateString('pt-BR')}</td>
+                <td>${escaparHtml(talento.nome)}</td>
+                <td>${escaparHtml(talento.email)}</td>
+                <td>${escaparHtml(talento.telefone || '-')}</td>
+                <td>${linkPdf}</td>
+                <td>${escaparHtml(talento.data_envio ? new Date(talento.data_envio).toLocaleDateString('pt-BR') : '-')}</td>
                 <td>
-                    <button onclick="excluirTalento(${idTalentoReal})" class="btn-profissional btn-vermelho" style="padding: 6px 10px; font-size: 12px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                    <button type="button" onclick="excluirTalento(${escaparHtml(idTalentoReal)})" class="btn-profissional btn-vermelho" style="padding: 6px 10px; font-size: 12px; background-color: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer;">
                         <i class="fa-solid fa-trash"></i> Excluir
                     </button>
                 </td>
@@ -310,7 +333,7 @@ async function carregarBancoTalentosRH() {
 
 async function excluirTalento(idTalento) {
     try {
-        const resposta = await fetch(`https://metroform.onrender.com/api/banco-talentos/${idTalento}`, {
+        const resposta = await fetch(`${API_BASE_URL}/api/banco-talentos/${idTalento}`, {
             method: 'DELETE'
         });
 
@@ -318,7 +341,7 @@ async function excluirTalento(idTalento) {
 
         if (resposta.ok) {
             mostrarToast(resultado.mensagem || 'Currículo removido com sucesso!', 'sucesso');
-            carregarBancoTalentosRH(); 
+            carregarBancoTalentosRH();
         } else {
             mostrarToast(resultado.erro || 'Erro ao excluir o currículo.', 'erro');
         }
@@ -334,7 +357,7 @@ async function excluirTalento(idTalento) {
 // ==========================================
 async function carregarEstatisticasRH() {
     try {
-        const resposta = await fetch('https://metroform.onrender.com/api/estatisticas-rh');
+        const resposta = await fetch(`${API_BASE_URL}/api/estatisticas-rh`);
         if (!resposta.ok) return;
 
         const dados = await resposta.json();
@@ -343,9 +366,9 @@ async function carregarEstatisticasRH() {
         const elCandidatos = document.getElementById('contador-candidatos');
         const elMatches = document.getElementById('contador-matches');
 
-        if (elVagas) elVagas.textContent = dados.vagasAtivas;
-        if (elCandidatos) elCandidatos.textContent = dados.candidatosInscritos;
-        if (elMatches) elMatches.textContent = dados.matchesAltos;
+        if (elVagas && dados.vagasAtivas !== undefined) elVagas.textContent = dados.vagasAtivas;
+        if (elCandidatos && dados.candidatosInscritos !== undefined) elCandidatos.textContent = dados.candidatosInscritos;
+        if (elMatches && dados.matchesAltos !== undefined) elMatches.textContent = dados.matchesAltos;
 
     } catch (erro) {
         console.error('Erro ao carregar estatísticas do RH:', erro);
@@ -356,10 +379,8 @@ async function carregarEstatisticasRH() {
 // ==========================================
 // DETALHES E STATUS DO CANDIDATO (MODAL)
 // ==========================================
-let candidaturaSelecionadaId = null;
-
 function abrirDetalhesCandidato(item) {
-    candidaturaSelecionadaId = item.id_candidatura; 
+    candidaturaSelecionadaId = item.id_candidatura || item.id;
 
     document.getElementById('modal-nome').textContent = item.candidato_nome || '---';
     document.getElementById('modal-email').textContent = item.candidato_email || '---';
@@ -372,7 +393,7 @@ function abrirDetalhesCandidato(item) {
 
     const pdfContainer = document.getElementById('modal-pdf-container');
     if (item.curriculo_pdf && item.curriculo_pdf !== 'null') {
-        pdfContainer.innerHTML = `<a href="https://metroform.onrender.com/uploads/${item.curriculo_pdf}" target="_blank" style="color: #7A0000; font-weight: bold;"><i class="fa-solid fa-file-pdf"></i> Abrir Currículo em PDF</a>`;
+        pdfContainer.innerHTML = `<a href="${API_BASE_URL}/uploads/${encodeURIComponent(item.curriculo_pdf)}" target="_blank" rel="noopener" style="color: #7A0000; font-weight: bold;"><i class="fa-solid fa-file-pdf"></i> Abrir Currículo em PDF</a>`;
     } else {
         pdfContainer.textContent = 'Nenhum currículo em anexo.';
     }
@@ -385,10 +406,10 @@ function abrirDetalhesCandidato(item) {
 }
 
 async function atualizarStatusCandidatura(novoStatus) {
-    if (!candidaturaSelecionadaId) return; 
+    if (!candidaturaSelecionadaId) return;
 
     try {
-        const resposta = await fetch(`https://metroform.onrender.com/api/candidaturas/${candidaturaSelecionadaId}/status`, {
+        const resposta = await fetch(`${API_BASE_URL}/api/candidaturas/${candidaturaSelecionadaId}/status`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status: novoStatus })
@@ -397,9 +418,9 @@ async function atualizarStatusCandidatura(novoStatus) {
         const resultado = await resposta.json();
 
         if (resposta.ok) {
-            mostrarToast(resultado.mensagem, 'sucesso'); 
-            fecharModal(); 
-            carregarCandidaturasRH(); 
+            mostrarToast(resultado.mensagem || `Candidatura atualizada para ${novoStatus}.`, 'sucesso');
+            fecharModal();
+            carregarCandidaturasRH();
         } else {
             mostrarToast(resultado.erro || 'Erro ao atualizar status.', 'erro');
         }
